@@ -652,7 +652,10 @@ kbd { font-family: inherit; font-size: 12px; color: var(--text-base); padding: 2
 .fs > .fs-video { position: absolute; inset: 0; z-index: 0; background: #000; transition: opacity .35s cubic-bezier(.3, 0, 0, 1); }
 .fs > .fs-video.shown { opacity: 0; }
 html:has(.fs-video.shown) body { background: transparent; }
-html:has(.fs-video.shown) .app { visibility: hidden; }
+/* The whole app is out of the way while the video fills the screen. Hidden by opacity as well as
+   visibility: visibility is inherited, so a child that sets its own (a liked row's tick, .row-like.on)
+   turns itself back on and draws over the video. */
+html:has(.fs-video.shown) .app { visibility: hidden; opacity: 0; }
 /* Spotify's full-screen lyrics: the Lyrics page's lines, starting a quarter of the way down. Fills
    the screen (`.fs >` so it isn't made position: relative with the player's other layers). */
 .fs > .fs-lyrics { position: absolute; inset: 0; z-index: 1; overflow-y: auto; }

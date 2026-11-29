@@ -403,7 +403,7 @@ export default function App() {
         case 'like': return like()
         case 'search': searchRef.current?.focus(); searchRef.current?.select(); return
         case 'home': return go({ name: 'home' })
-        case 'back': return back()
+        case 'back': return full ? setFull(false) : back()
         case 'forward': return forward()
         case 'queue': return openQueue()
         case 'liked': return go({ name: 'playlist', id: 'LM' })
@@ -418,6 +418,19 @@ export default function App() {
     },
     [player, go, back, forward, like, shuffle, repeat, openQueue, showPanel, toast, toggleLyrics, full, openFull, route.name, playTop]
   )
+
+  // The mouse's Back and Forward buttons. Chromium hands them to the page (as auxclick, 3 = back,
+  // 4 = forward) rather than navigating itself, so they do what ⌘[ and ⌘] do. Over the video the
+  // click lands on the player's own page, which passes it on (preload/video.ts).
+  useEffect(() => {
+    const onAux = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return
+      e.preventDefault()
+      run(e.button === 3 ? 'back' : 'forward')
+    }
+    window.addEventListener('auxclick', onAux)
+    return () => window.removeEventListener('auxclick', onAux)
+  }, [run])
 
   // Keyboard: Esc closes overlays/leaves the search box; otherwise match combos and sequences
   // ("G H") against the user's bindings. Bare-key shortcuts never fire while typing.
