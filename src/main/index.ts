@@ -12,7 +12,7 @@ import { leaveLocal, localActive, localCommand, localState, playLocal, setLocalL
 import { buildMenu } from './menu'
 import { initTray, setTrayMode, trayOn, updateTray } from './tray'
 import { checkForUpdates, initUpdater, promptUpdate, setAutoUpdate, updateState } from './updater'
-import { command, repeatWanted, createPlayerWindow, fitVideo, parkVideo, pauseYtm, placeVideo, rateVideo, saveToLibrary, subscribe, getState, onLoggedIn, setVideoMode, setChordCapture, applyYtmSetting, showLogin, signOut, uploadImage, ytmSession, ytmSettings } from './player'
+import { command, repeatWanted, createPlayerWindow, fitVideo, parkVideo, pauseYtm, placeVideo, rateVideo, saveToLibrary, subscribe, getState, onLoggedIn, setVideoMode, setChordCapture, applyYtmSetting, showLogin, signOut, uploadImage, videoPage, ytmSession, ytmSettings } from './player'
 import { bindings, DEFAULT_PREFS, type Action } from '../shared/shortcuts'
 import type { Download, DownloadQuality, MainPrefs, MenuBarIcon, MenuBarMode, PlayerCommand, PlayerState, Track, VideoRect } from '../shared/types'
 import type { TransferApi } from '../shared/transfer'
@@ -397,6 +397,10 @@ app.whenReady().then(() => {
   ipcMain.handle('ui:copy', (_, text: string) => clipboard.writeText(text))
   ipcMain.handle('ui:log', (_, msg: string, level: 'info' | 'warn' | 'error' = 'error') => log(level, '[ui]', msg))
   ipcMain.handle('ui:videoRect', (_, r: VideoRect | null) => placeVideo(main, ui, r))
+  // The mouse's Back/Forward buttons, pressed over the video (its page; see preload/video.ts).
+  ipcMain.on('video:nav', (e, a: Action) => {
+    if (e.sender === videoPage() && (a === 'back' || a === 'forward')) ui?.send('menu:action', a)
+  })
   // A test run stays in its window: native full screen would take over the user's screen.
   // Returns whether the window was already in full screen, so a caller only undoes its own change.
   ipcMain.handle('ui:fullscreen', (_, on?: boolean) => {

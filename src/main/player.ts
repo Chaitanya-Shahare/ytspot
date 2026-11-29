@@ -2,11 +2,14 @@
 // (Premium, its queue/radio), we only send commands and read state. Ads are blocked (adblock.ts).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { app, BaseWindow, BrowserWindow, session, WebContentsView, type WebContents } from 'electron'
 import { AD_URLS, blockAds, isAdUrl } from './adblock'
 import type { PlayerCommand, PlayerState, RepeatMode, ShuffleMode, VideoRect, YtmSetting } from '../shared/types'
 
 const YTM = 'https://music.youtube.com'
+// Built preloads sit next to the main process's (out/preload).
+const dir = fileURLToPath(new URL('.', import.meta.url))
 // Same sign-in entry point Pear uses: Google login, then YouTube's sign-in handler, then YTM.
 const LOGIN = `https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=${encodeURIComponent(
   `https://www.youtube.com/signin?action_handle_signin=true&next=${encodeURIComponent(`${YTM}/`)}`
@@ -20,6 +23,9 @@ let host: BaseWindow | null = null
 let view: WebContentsView | null = null
 let page: WebContents | null = null
 let login: BrowserWindow | null = null
+
+// The video's own page (YouTube Music), for main to tell who sent it something.
+export const videoPage = (): WebContents | null => page
 
 const HIDDEN_BOUNDS = { x: 0, y: 0, width: 1000, height: 700 }
 
@@ -42,7 +48,9 @@ export function createPlayerWindow(): BaseWindow {
   host = new BaseWindow({ show: false, ...HIDDEN_BOUNDS })
   // Background throttling stays on: Chromium never throttles a page while it plays audio, and when
   // paused it lets this hidden page sleep instead of waking the CPU for YTM's timers.
-  view = new WebContentsView({ webPreferences: { session: ytmSession(), spellcheck: false } })
+  // The mouse's Back/Forward buttons land on this page whenever the video is under the pointer
+  // (preload/video.ts hands them to the app's history). Its preload is ESM, so no sandbox.
+  view = new WebContentsView({ webPreferences: { session: ytmSession(), spellcheck: false, sandbox: false, preload: join(dir, '../preload/video.mjs') } })
   host.contentView.addChildView(view)
   view.setBounds(HIDDEN_BOUNDS)
   view.setVisible(false)
