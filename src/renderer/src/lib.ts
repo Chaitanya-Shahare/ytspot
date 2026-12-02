@@ -428,6 +428,40 @@ export function noteLiked(videoId: string, on: boolean): void {
   else next.delete(videoId)
   setLikedIds(next)
 }
+// Likes and unlikes made here this session. YouTube Music's own heart (what the player reports)
+// doesn't hear of them, so for these songs it's never used to correct the list (see App).
+let ratedHere: ReadonlyMap<string, boolean> = new Map()
+const ratedSubs = new Set<() => void>()
+function markRated(videoId: string, on: boolean): void {
+  if (ratedHere.get(videoId) === on) return
+  ratedHere = new Map(ratedHere).set(videoId, on)
+  ratedSubs.forEach((f) => f())
+}
+export const ratedHereNow = (videoId: string): boolean => ratedHere.has(videoId)
+export const useRatedHere = (): ReadonlyMap<string, boolean> =>
+  useSyncExternalStore(
+    (f) => (ratedSubs.add(f), () => void ratedSubs.delete(f)),
+    () => ratedHere
+  )
+// Saves a song to / removes it from Liked Songs. The heart, the tick and the toast change at once,
+// as on Spotify. Main sends the presses one at a time and answers with how the song was left (the
+// last press wins), so a quick double press ends where it should; if YouTube said no, everything
+// goes back to how it is there.
+export function rateSong(videoId: string, like: boolean, toast: (msg: string) => void): Promise<void> {
+  noteLiked(videoId, like)
+  markRated(videoId, like)
+  toast(like ? 'Added to Liked Songs' : 'Removed from Liked Songs')
+  const settle = (liked: boolean) => (ratedHere.get(videoId) === like ? (markRated(videoId, liked), noteLiked(videoId, liked)) : undefined)
+  return window.ytm.rate(videoId, like).then(
+    ({ ok, liked }) => {
+      settle(liked)
+      // (YouTube Music's list takes a moment to show the change, so it's fetched again after one.)
+      if (ok) likedChangedSoon()
+      else toast('That didn’t work — try again')
+    },
+    () => (settle(!like), toast('That didn’t work — try again'))
+  )
+}
 export const useLikedIds = (): Set<string> | null =>
   useSyncExternalStore(
     (f) => (likedSubs.add(f), () => void likedSubs.delete(f)),

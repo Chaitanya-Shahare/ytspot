@@ -211,7 +211,46 @@ function noteState(s: PlayerState | null): void {
 }
 
 // Whichever is playing: YouTube Music, or downloaded songs from disk (local.ts).
-const currentState = () => (localActive() ? localState() : getState())
+// Likes and unlikes made in the app (its heart, a shortcut, the menu bar item). They're saved
+// directly, never by clicking YouTube Music's heart: that flips whatever state it's in, so a
+// second press, or one just as YTM swapped a video for its song, undid the like. YTM's own heart
+// doesn't hear of them, so for those songs the player reports what was asked here instead.
+// Presses come faster than YouTube answers: one request per song at a time, and when it's done,
+// whatever was asked last is sent too, so the song always ends up as the last press left it.
+const likedHere = new Map<string, boolean>()
+const liking = new Map<string, { want: boolean; run: Promise<{ ok: boolean; liked: boolean }> }>()
+function rateFromApp(videoId: string, like: boolean): Promise<{ ok: boolean; liked: boolean }> {
+  const before = likedHere.get(videoId) ?? !like
+  likedHere.set(videoId, like)
+  const job = liking.get(videoId)
+  if (job) return (job.want = like), job.run
+  const next = { want: like, run: null as unknown as Promise<{ ok: boolean; liked: boolean }> }
+  liking.set(videoId, next)
+  next.run = (async () => {
+    let saved = before
+    try {
+      while (next.want !== saved) {
+        const want = next.want
+        await rateVideo(videoId, want)
+        saved = want
+        console.info(`[like] ${videoId} ${want ? 'liked' : 'unliked'}`)
+      }
+      return { ok: true, liked: saved }
+    } catch (e) {
+      console.warn(`[like] ${videoId} ${next.want ? 'like' : 'unlike'} failed: ${(e as Error).message}`)
+      likedHere.set(videoId, saved)
+      return { ok: false, liked: saved }
+    } finally {
+      liking.delete(videoId)
+    }
+  })()
+  return next.run
+}
+const currentState = async (): Promise<PlayerState | null> => {
+  const s = await (localActive() ? localState() : getState())
+  const mine = s ? likedHere.get(s.videoId) : undefined
+  return s && mine !== undefined && mine !== s.liked ? { ...s, liked: mine } : s
+}
 
 const songsOf = async (ids: string[]) => (await Promise.all(ids.map(downloaded))).filter((d): d is Download => !!d)
 
@@ -228,15 +267,15 @@ async function playerCommand(c: PlayerCommand): Promise<void> {
     await playLocal(songs, at, ytm ? (ytm.muted ? 0 : ytm.volume) : undefined)
     // Repeat carries over too, as it does from one playlist to the next.
     await localCommand({ type: 'repeatMode', mode: repeatWanted() }, songsOf)
+  } else if (c.type === 'like') {
+    // From the menu bar icon (the app's own heart goes through yt:rate): the playing song, either player.
+    const s = await currentState()
+    if (!s?.videoId) return
+    if (localActive()) setLocalLiked(s.videoId, !s.liked)
+    await rateFromApp(s.videoId, !s.liked)
   } else if (c.type === 'play' || c.type === 'videoMode' || !localActive()) {
     if (c.type === 'play' && localActive()) leaveLocal()
     await command(c)
-  } else if (c.type === 'like') {
-    const s = await localState()
-    if (s) {
-      setLocalLiked(s.videoId, !s.liked)
-      rateVideo(s.videoId, !s.liked).catch(() => undefined)
-    }
   } else await localCommand(c, songsOf)
   setTimeout(pushState, 150)
 }
@@ -354,7 +393,7 @@ app.whenReady().then(() => {
   ipcMain.handle('yt:deletePlaylist', data(yt.deletePlaylist))
   ipcMain.handle('yt:playlistSuggestions', data(yt.playlistSuggestions))
   ipcMain.handle('yt:setPlaylistCover', data((id: string, image: { base64: string; mime: string }) => yt.setPlaylistCover(id, image, uploadImage)))
-  ipcMain.handle('yt:rate', (_, videoId: string, like: boolean) => rateVideo(videoId, like))
+  ipcMain.handle('yt:rate', (_, videoId: string, like: boolean) => rateFromApp(videoId, like))
   ipcMain.handle('yt:subscribe', (_, channelId: string, on: boolean) => subscribe(channelId, on))
   ipcMain.handle('yt:saveToLibrary', (_, playlistId: string, on: boolean) => saveToLibrary(playlistId, on))
   ipcMain.handle('yt:browseMore', data(yt.browseMore))

@@ -1,6 +1,6 @@
 import type { PopupItem } from '../../../preload'
 import type { Card, Track } from '../../../shared/types'
-import { getDownloads, isLiked, libraryChanged, likedChangedSoon, markRecent, noteLiked, playlistChanged, routeFor, savablePlaylists, type AppCtx } from '../lib'
+import { getDownloads, isLiked, libraryChanged, markRecent, playlistChanged, rateSong, routeFor, savablePlaylists, type AppCtx } from '../lib'
 
 // A song as rows, the queue and Now Playing know it; whatever details they have go with a download.
 export interface MenuSong {
@@ -84,24 +84,10 @@ export async function newPlaylistWith(ctx: AppCtx, song: { videoId: string; titl
   }
 }
 
-// Saves a song to / removes it from Liked Songs. The playing song goes through the player's own
-// like button so its heart updates too.
+// Saves a song to / removes it from Liked Songs (see rateSong).
 export function setLiked(ctx: AppCtx, videoId: string, like: boolean): Promise<void> {
   if (!ctx.authed) return Promise.resolve(ctx.toast('Log in to save songs to your Liked Songs', { label: 'Log in', run: () => window.ytm.login() }))
-  // The tick and the toast come at once, as on Spotify; if YouTube Music says no, the tick goes back.
-  noteLiked(videoId, like)
-  ctx.toast(like ? 'Added to Liked Songs' : 'Removed from Liked Songs')
-  // (A song playing from disk is rated directly, below: the offline player has no like button.)
-  if (videoId === ctx.player?.videoId && !ctx.player.local) {
-    if (ctx.player.liked !== like) window.ytm.cmd({ type: 'like' })
-    likedChangedSoon()
-    return Promise.resolve()
-  }
-  // (YouTube Music's list takes a moment to show the change, so it's fetched again after one.)
-  return window.ytm.rate(videoId, like).then(
-    () => void likedChangedSoon(),
-    () => (noteLiked(videoId, !like), ctx.toast('That didn’t work — try again'))
-  )
+  return rateSong(videoId, like, ctx.toast)
 }
 
 export const queue = (videoIds: string[], next: boolean) => window.ytm.cmd({ type: 'queueAdd', videoIds, next })

@@ -761,8 +761,8 @@ export async function getState(): Promise<PlayerState | null> {
 }
 
 const click = (sel: string) => `document.querySelector('ytmusic-player-bar ${sel}')?.click()`
-const rate = (which: 'like' | 'dislike') =>
-  `(r => r ? (r.querySelector('#button-shape-${which} button') || r.querySelector('.${which}'))?.click() : ${which === 'like' ? NEW_LIKE : NEW_DISLIKE}?.click())(document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer'))`
+const rate = (which: 'dislike') =>
+  `(r => r ? (r.querySelector('#button-shape-${which} button') || r.querySelector('.${which}'))?.click() : ${NEW_DISLIKE}?.click())(document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer'))`
 
 // Bumped by every command that changes what's playing, so a `play` fallback that fires after the
 // user has already skipped or picked something else doesn't drag playback back.
@@ -842,8 +842,6 @@ export async function command(c: PlayerCommand): Promise<void> {
     }
     case 'repeatMode':
       return setRepeat(c.mode)
-    case 'like':
-      return void run(rate('like'))
     case 'dislike':
       return void run(rate('dislike'))
     case 'mute':
