@@ -1,5 +1,5 @@
 // First, so the log captures everything from here on (see log.ts).
-import { log, startLogging } from './log'
+import { healthNote, log, startLogging } from './log'
 import { app, BaseWindow, BrowserWindow, clipboard, ipcMain, Menu, protocol, shell, WebContentsView, type WebContents } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import { leaveLocal, localActive, localCommand, localState, playLocal, setLocalL
 import { buildMenu } from './menu'
 import { initTray, setTrayMode, trayOn, updateTray } from './tray'
 import { checkForUpdates, initUpdater, promptUpdate, setAutoUpdate, updateState } from './updater'
-import { command, repeatWanted, createPlayerWindow, fitVideo, parkVideo, pauseYtm, placeVideo, rateVideo, saveToLibrary, subscribe, getState, onLoggedIn, setVideoMode, setChordCapture, applyYtmSetting, showLogin, signOut, uploadImage, videoPage, ytmSession, ytmSettings } from './player'
+import { command, hiddenDraws, repeatWanted, createPlayerWindow, fitVideo, parkVideo, pauseYtm, placeVideo, rateVideo, saveToLibrary, subscribe, getState, onLoggedIn, setVideoMode, setChordCapture, applyYtmSetting, showLogin, signOut, uploadImage, videoPage, ytmSession, ytmSettings } from './player'
 import { bindings, DEFAULT_PREFS, type Action } from '../shared/shortcuts'
 import type { Download, DownloadQuality, MainPrefs, MenuBarIcon, MenuBarMode, PlayerCommand, PlayerState, Track, VideoRect } from '../shared/types'
 import type { TransferApi } from '../shared/transfer'
@@ -361,6 +361,8 @@ app.on('activate', () => showMain())
 
 app.whenReady().then(() => {
   startLogging()
+  // Each health line says how often the parked player page was drawn to free YTM's old queues.
+  healthNote(() => `hidden redraws ${hiddenDraws()}`)
   if (headless) app.dock?.hide()
   const ses = ytmSession()
   // Open the window right away; data handlers wait for the YouTube session instead.
