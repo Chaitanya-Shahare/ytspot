@@ -52,7 +52,8 @@ const bridge = {
   deletePlaylist: (id: string) => ipcRenderer.invoke('yt:deletePlaylist', id),
   playlistSuggestions: (id: string, refresh?: boolean): Promise<Track[]> => ipcRenderer.invoke('yt:playlistSuggestions', id, refresh),
   setPlaylistCover: (id: string, image: { base64: string; mime: string }) => ipcRenderer.invoke('yt:setPlaylistCover', id, image),
-  rate: (videoId: string, like: boolean) => ipcRenderer.invoke('yt:rate', videoId, like),
+  // Resolves to how the song was left (the last press wins); ok is false if YouTube said no.
+  rate: (videoId: string, like: boolean): Promise<{ ok: boolean; liked: boolean }> => ipcRenderer.invoke('yt:rate', videoId, like),
   subscribe: (channelId: string, on: boolean) => ipcRenderer.invoke('yt:subscribe', channelId, on),
   saveToLibrary: (playlistId: string, on: boolean) => ipcRenderer.invoke('yt:saveToLibrary', playlistId, on),
   browseMore: (more: More): Promise<Card[]> => ipcRenderer.invoke('yt:browseMore', more),

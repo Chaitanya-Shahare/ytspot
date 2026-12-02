@@ -1,5 +1,6 @@
 // Lyrics for the playing song: time-synced lines from LRCLIB (an open lyrics database, also used
 // by Pear Desktop), falling back to YouTube Music's own plain lyrics.
+import { net } from 'electron'
 import type { Lyrics } from '../shared/types'
 import { ytmLyrics } from './api'
 
@@ -85,16 +86,22 @@ export async function lyrics(q: LyricsQuery): Promise<Lyrics | null> {
   const [lrcRes, ytmRes] = await Promise.allSettled([fromLrclib(q, altered), ytmLyrics(q.videoId)])
   const lrc = lrcRes.status === 'fulfilled' ? lrcRes.value : null
   const ytm = ytmRes.status === 'fulfilled' ? ytmRes.value : null
-  // Nothing found and a source couldn't be reached: report it (so the view offers a retry) rather
-  // than settle on "no lyrics" for the rest of the session.
-  const unreachable = lrcRes.status === 'rejected' || ytmRes.status === 'rejected'
+  // Why a source failed goes in the log: the view only says lyrics couldn't be loaded.
+  if (lrcRes.status === 'rejected') console.warn(`[lyrics] LRCLIB failed for ${q.videoId}:`, (lrcRes.reason as Error)?.message)
+  if (ytmRes.status === 'rejected') console.warn(`[lyrics] YouTube Music failed for ${q.videoId}:`, (ytmRes.reason as Error)?.message)
+  // Nothing found and no source could answer: report it (so the view offers a retry) rather than
+  // settle on "no lyrics" for the rest of the session. When one source did answer, its "none" is
+  // trusted: LRCLIB can time out looking up a song nobody has lyrics for (a lo-fi mix, a cover),
+  // and that used to show "Check your connection" while online.
+  const unreachable = lrcRes.status === 'rejected' && ytmRes.status === 'rejected'
   if (lrc?.syncedLyrics && !altered) {
     const lines = parseLrc(lrc.syncedLyrics)
     if (lines.length) return { lines, synced: true, source: 'LRCLIB' }
   }
   if (lrc?.instrumental) return { lines: [{ text: '♪ Instrumental ♪' }], synced: false, source: 'LRCLIB' }
   const plain = ytm?.text ?? lrc?.plainLyrics ?? (lrc?.syncedLyrics && parseLrc(lrc.syncedLyrics).map((l) => l.text).join('\n'))
-  if (!plain && unreachable) throw new Error('Couldn’t load lyrics. Check your connection and try again.')
+  if (!plain && unreachable)
+    throw new Error(net.isOnline() ? 'Couldn’t load lyrics right now. Try again in a moment.' : 'Couldn’t load lyrics. Check your connection and try again.')
   if (!plain) return null
   return { lines: plain.split('\n').map((text) => ({ text: text.trim() })), synced: false, source: ytm?.source || 'LRCLIB' }
 }

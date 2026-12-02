@@ -45,7 +45,15 @@ const VIDEO_CSS = `
 export function createPlayerWindow(): BaseWindow {
   shuffleMode = savedShuffle()
   repeatMode = savedRepeat()
-  host = new BaseWindow({ show: false, ...HIDDEN_BOUNDS })
+  // Shown only for a moment now and then (see drawHidden): see-through, off screen, never focused
+  // or listed anywhere.
+  host = new BaseWindow({
+    show: false, frame: false, hasShadow: false, focusable: false, skipTaskbar: true, hiddenInMissionControl: true,
+    x: -10_000, y: -10_000, width: HIDDEN_BOUNDS.width, height: HIDDEN_BOUNDS.height
+  })
+  host.setOpacity(0)
+  host.setIgnoreMouseEvents(true)
+  host.excludedFromShownWindowsMenu = true
   // Background throttling stays on: Chromium never throttles a page while it plays audio, and when
   // paused it lets this hidden page sleep instead of waking the CPU for YTM's timers.
   // The mouse's Back/Forward buttons land on this page whenever the video is under the pointer
@@ -170,6 +178,24 @@ async function move(): Promise<void> {
     shown = { main, full }
   }
   if (target && shown) view!.setBounds(boundsOf(target))
+}
+
+// A page nobody can see never draws, and YouTube Music only lets go of the previous song's queue
+// rows once a frame is drawn. Parked out of sight, every song change kept a copy of the queue
+// (~6,000 DOM nodes, 5-10 MB), which grew to over 1 GB in a week of listening. So shortly after
+// each song change, the parked page is drawn for a moment in its window, which is see-through and
+// off screen; that frees them. Not while the video is showing: it draws anyway.
+const parked = () => !!view && !!host && !host.isDestroyed() && !view.webContents.isDestroyed() && !shown && !moving && !target
+let drawnFor = ''
+function drawHidden(): void {
+  if (!parked()) return
+  view!.setVisible(true)
+  host!.showInactive()
+  setTimeout(() => {
+    if (!host || host.isDestroyed()) return
+    host.hide()
+    if (parked()) view!.setVisible(false)
+  }, 1500)
 }
 
 // Put the video back out of sight (at once: the window is closing or its page reloading).
@@ -729,13 +755,14 @@ export async function getState(): Promise<PlayerState | null> {
   const s = await run<Omit<PlayerState, 'queue' | 'autoplay'> & Partial<PlayerState> & { rev: string }>(STATE_JS(lastQueue.rev))
   if (!s) return null
   const { rev, queue, autoplay, ...rest } = s
+  if (s.videoId && s.videoId !== drawnFor) (drawnFor = s.videoId), setTimeout(drawHidden, 3000)
   if (queue && autoplay) lastQueue = { rev, queue, autoplay }
   return { ...rest, queue: lastQueue.queue, autoplay: lastQueue.autoplay }
 }
 
 const click = (sel: string) => `document.querySelector('ytmusic-player-bar ${sel}')?.click()`
-const rate = (which: 'like' | 'dislike') =>
-  `(r => r ? (r.querySelector('#button-shape-${which} button') || r.querySelector('.${which}'))?.click() : ${which === 'like' ? NEW_LIKE : NEW_DISLIKE}?.click())(document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer'))`
+const rate = (which: 'dislike') =>
+  `(r => r ? (r.querySelector('#button-shape-${which} button') || r.querySelector('.${which}'))?.click() : ${NEW_DISLIKE}?.click())(document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer'))`
 
 // Bumped by every command that changes what's playing, so a `play` fallback that fires after the
 // user has already skipped or picked something else doesn't drag playback back.
@@ -815,8 +842,6 @@ export async function command(c: PlayerCommand): Promise<void> {
     }
     case 'repeatMode':
       return setRepeat(c.mode)
-    case 'like':
-      return void run(rate('like'))
     case 'dislike':
       return void run(rate('dislike'))
     case 'mute':

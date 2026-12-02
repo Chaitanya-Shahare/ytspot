@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ArtistPage, Card, LibraryFilter, PlayerState, QueueItem, RepeatMode, SearchResult, ShuffleMode, Track } from '../../shared/types'
 import * as I from './components/icons'
-import { Ctx, downloadsSource, fetchCached, fmt, getClock, getDownloads, isRecordingKeys, libraryChanged, likedChangedSoon, loadLikedIds, loadPrefs, noteLiked, useLikedIds, markRecent, onLibraryChange, playlistChanged, recentAt, resetCache, routeFor, savePrefs, setClock, sized, useApp, useCached, useColor, useDownloads, useRecents, useTime, type AppCtx, type Prefs, type Route, type SaveSong, type Source, type ToastAction, sameRoute } from './lib'
+import { Ctx, downloadsSource, fetchCached, fmt, getClock, getDownloads, isRecordingKeys, libraryChanged, isLiked, loadLikedIds, ratedHereNow, rateSong, useRatedHere, loadPrefs, noteLiked, useLikedIds, markRecent, onLibraryChange, playlistChanged, recentAt, resetCache, routeFor, savePrefs, setClock, sized, useApp, useCached, useColor, useDownloads, useRecents, useTime, type AppCtx, type Prefs, type Route, type SaveSong, type Source, type ToastAction, sameRoute } from './lib'
 import { bindings, comboLabel, comboOf, SHORTCUTS, type Action } from '../../shared/shortcuts'
 import { cardMenu, songMenu } from './components/menus'
 import { Boundary, Img, Loading } from './components/ui'
@@ -54,10 +54,15 @@ export default function App() {
   // A downloaded song playing from disk can't ask YouTube Music whether it's liked; the liked list
   // can, so its tick is right offline too.
   const likedSet = useLikedIds()
-  const player = useMemo(
-    () => (rawPlayer?.local && likedSet ? { ...rawPlayer, liked: likedSet.has(rawPlayer.videoId) } : rawPlayer),
-    [rawPlayer, likedSet]
-  )
+  // The heart shows the Liked Songs list (read once signed in, then kept current), plus any like
+  // made here a moment ago. Not YouTube Music's own heart: after a song change it shows the previous
+  // song's for about half a second, and it never hears of likes made here (see rateSong).
+  const ratedHere = useRatedHere()
+  const player = useMemo(() => {
+    if (!rawPlayer) return rawPlayer
+    const liked = ratedHere.get(rawPlayer.videoId) ?? (likedSet ? likedSet.has(rawPlayer.videoId) : rawPlayer.liked)
+    return liked === rawPlayer.liked ? rawPlayer : { ...rawPlayer, liked }
+  }, [rawPlayer, likedSet, ratedHere])
   // A repeated message restarts the timer (each toast has its own id); `out` plays the fade-out.
   const [toastMsg, setToastMsg] = useState<{ id: number; msg: string; action?: ToastAction; out?: boolean } | null>(null)
   const [save, setSave] = useState<{ song: SaveSong; anchor: DOMRect } | null>(null)
@@ -187,27 +192,24 @@ export default function App() {
   // A like made outside the app (YTM's own button, a phone) shows up when the playing song's heart
   // flips; a new song's first reading isn't trusted, as YTM can show the previous song's for a beat.
   useEffect(() => void (authed && loadLikedIds()), [authed])
-  const heart = useRef<{ id: string; liked: boolean } | null>(null)
+  // YouTube Music's heart still tells of likes made elsewhere since the list was read (a phone, YTM
+  // in a browser): a reading that has held for a while into the song, and differs from the list,
+  // goes in the list. Songs liked or unliked here are left alone: YTM's heart doesn't hear of those.
+  const heart = useRef({ id: '', since: 0 })
   useEffect(() => {
-    if (!player?.videoId || player.local) return
-    const was = heart.current
-    heart.current = { id: player.videoId, liked: player.liked }
-    if (was?.id === player.videoId && was.liked !== player.liked) noteLiked(player.videoId, player.liked)
-  }, [player?.videoId, player?.liked, player?.local])
+    if (!rawPlayer?.videoId || rawPlayer.local || !likedSet) return
+    const { videoId: id, liked } = rawPlayer
+    if (heart.current.id !== id) heart.current = { id, since: Date.now() }
+    const t = setTimeout(() => !ratedHereNow(id) && isLiked(id) !== liked && noteLiked(id, liked), Math.max(400, 1500 - (Date.now() - heart.current.since)))
+    return () => clearTimeout(t)
+  }, [rawPlayer?.videoId, rawPlayer?.liked, rawPlayer?.local, likedSet])
   // Signed out, YTM's like button only asks the hidden page to sign in; say so instead.
   const needLogin = useCallback(() => toast('Log in to save songs to your Liked Songs', { label: 'Log in', run: () => window.ytm.login() }), [toast])
   const like = useCallback(() => {
     if (!player?.videoId) return
     if (!authed) return needLogin()
-    const on = !player.liked
-    noteLiked(player.videoId, on)
-    toast(on ? 'Added to Liked Songs' : 'Removed from Liked Songs')
-    // From disk, the song is rated directly (the offline player has no like button of its own).
-    if (player.local)
-      return void window.ytm.rate(player.videoId, on).then(likedChangedSoon, () => (noteLiked(player.videoId, !on), toast('That didn’t work — try again')))
-    window.ytm.cmd({ type: 'like' })
-    likedChangedSoon()
-  }, [player?.videoId, player?.liked, player?.local, toast, authed, needLogin])
+    rateSong(player.videoId, !player.liked, toast)
+  }, [player?.videoId, player?.liked, toast, authed, needLogin])
   // Spotify's + button: saves the song to Liked Songs and opens "Add to playlist" for anything else;
   // once saved (a green tick) it just opens the popover, where Liked Songs can be unticked.
   const plus = useCallback(
