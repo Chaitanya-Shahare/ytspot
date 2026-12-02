@@ -2,7 +2,8 @@
 // show up after days of running: ~/Library/Logs/ytspot/main.log (Help → Reveal Logs in Finder;
 // Help → Report a Problem copies the recent part).
 // Everything written with console.* in the main process goes in, along with crashes, hangs, sleep
-// and wake, the UI page's errors, and an hourly health line (memory, uptime) for slow leaks.
+// and wake, the UI page's errors, and a health line every 15 minutes (memory and its peak, CPU) for
+// slow leaks.
 //
 // Imported first (see index.ts), so the console is captured before any other module runs.
 // Cookies and auth headers are blanked out; song ids and titles are kept.
@@ -168,25 +169,90 @@ function jsHeap(wc: WebContents): Promise<number | undefined> {
   return Promise.race([asked, new Promise<undefined>((r) => setTimeout(r, 2000))])
 }
 
-export async function health(): Promise<string> {
+// Memory is sampled every minute, and a line written every 15 minutes with the latest figures, the
+// highest since the last line (a spike between lines would otherwise go unseen) and the average CPU.
+// A line over these limits is written as a warning, so a leak stands out in a pasted log.
+// (Test runs can speed this up and lower the limit with YTSPOT_HEALTH_TEST=1.)
+const fast = !!testProfile && !!process.env.YTSPOT_HEALTH_TEST
+const SAMPLE_MS = fast ? 2000 : 60_000
+const LINE_EVERY = 15 // samples
+const HIGH_TOTAL_MB = fast ? 100 : 1500
+const HIGH_YTM_HEAP_MB = 300
+
+interface Sample { at: number; total: number; byType: Record<string, number>; js: [string, number][] }
+async function sample(): Promise<Sample> {
   const metrics = app.getAppMetrics()
   const fp = await footprints(metrics.map((m) => m.pid))
   const byType: Record<string, number> = {}
   for (const m of metrics) byType[m.type] = (byType[m.type] ?? 0) + (fp.get(m.pid) ?? m.memory.workingSetSize)
-  const total = Object.values(byType).reduce((a, b) => a + b, 0)
-  const parts = Object.entries(byType).map(([t, kb]) => `${t}=${mb(kb)}`)
-  const heap = Math.round(process.memoryUsage().heapUsed / 1024 / 1024)
-  const hours = (process.uptime() / 3600).toFixed(1)
+  // CPU per process type, as a share of one core since the previous sample.
+  for (const m of metrics) since.cpu[m.type] = (since.cpu[m.type] ?? 0) + m.cpu.percentCPUUsage
+  since.cpuSamples++
   const all = webContents.getAllWebContents().filter((wc) => !wc.isDestroyed())
   const heaps = await Promise.all(all.map(async (wc) => [pageName(wc), await jsHeap(wc)] as const))
-  const js = heaps.filter(([, h]) => h !== undefined).map(([name, h]) => `${name}=${h}`)
-  const pages = all.map(pageName).join(',')
-  return (
-    `[health] up ${hours}h, memory ${mb(total)} MB (${parts.join(' ')}; main heap ${heap}; js heap ${js.join(' ') || '?'}), ` +
-    `online=${net.isOnline()}, pages=${pages}`
-  )
+  const js = heaps.filter((h): h is [string, number] => h[1] !== undefined)
+  const total = Object.values(byType).reduce((x, y) => x + y, 0)
+  return { at: Date.now(), total, byType, js }
 }
-const logHealth = () => health().then((h) => log('info', h), (e) => log('warn', '[health] failed:', e))
+
+// What happened since the last line: the peaks, CPU, and counts other modules add (see healthNote).
+const since = { cpu: {} as Record<string, number>, cpuSamples: 0, peak: null as Sample | null, peakYtm: 0 }
+const notes: (() => string)[] = []
+// Adds `fn`'s text to every health line, e.g. how often something ran since the last one.
+export const healthNote = (fn: () => string): void => void notes.push(fn)
+const ytmHeap = (x: Sample) => x.js.find(([name]) => name === 'ytm')?.[1] ?? 0
+function note(x: Sample): void {
+  if (!since.peak || x.total > since.peak.total) since.peak = x
+  since.peakYtm = Math.max(since.peakYtm, ytmHeap(x))
+}
+
+const hhmm = (t: number) => new Date(t).toTimeString().slice(0, 5)
+function line(x: Sample): { text: string; high: boolean } {
+  const parts = Object.entries(x.byType).map(([t, kb]) => `${t}=${mb(kb)}`)
+  const peak = since.peak && since.peak.total > x.total ? `, peak ${mb(since.peak.total)} MB at ${hhmm(since.peak.at)}` : ''
+  const js = x.js.map(([name, h]) => `${name}=${h}`).join(' ') || '?'
+  const peakYtm = since.peakYtm > ytmHeap(x) ? `, peak ytm ${since.peakYtm}` : ''
+  const n = Math.max(1, since.cpuSamples)
+  const cpuTotal = Object.values(since.cpu).reduce((a, b) => a + b, 0) / n
+  const cpu = since.cpuSamples
+    ? `, cpu ${cpuTotal.toFixed(1)}% (${Object.entries(since.cpu).map(([t, c]) => `${t}=${(c / n).toFixed(1)}`).join(' ')})`
+    : ''
+  const extra = notes.map((f) => f()).filter(Boolean)
+  const heap = Math.round(process.memoryUsage().heapUsed / 1024 / 1024)
+  const highs = [
+    ...(mb(x.total) > HIGH_TOTAL_MB || (since.peak && mb(since.peak.total) > HIGH_TOTAL_MB) ? [`memory over ${HIGH_TOTAL_MB} MB`] : []),
+    ...(Math.max(ytmHeap(x), since.peakYtm) > HIGH_YTM_HEAP_MB ? [`YouTube Music page's JS heap over ${HIGH_YTM_HEAP_MB} MB`] : [])
+  ]
+  const text =
+    `[health] up ${(process.uptime() / 3600).toFixed(1)}h, memory ${mb(x.total)} MB${peak} (${parts.join(' ')}; main heap ${heap}; js heap ${js}${peakYtm})` +
+    `${cpu}${extra.length ? `, ${extra.join(', ')}` : ''}, online=${net.isOnline()}, pages=${webContents.getAllWebContents().map(pageName).join(',')}` +
+    (highs.length ? ` — high: ${highs.join('; ')}` : '')
+  return { text, high: highs.length > 0 }
+}
+
+// The current figures (and the peaks since the last line), for Help → Report a Problem.
+export async function health(): Promise<string> {
+  const x = await sample()
+  note(x)
+  return line(x).text
+}
+
+let samples = 0
+async function tick(): Promise<void> {
+  try {
+    const x = await sample()
+    note(x)
+    if (++samples % LINE_EVERY !== 0 && samples !== 5) return
+    const { text, high } = line(x)
+    log(high ? 'warn' : 'info', text)
+    since.cpu = {}
+    since.cpuSamples = 0
+    since.peak = null
+    since.peakYtm = 0
+  } catch (e) {
+    log('warn', '[health] failed:', e)
+  }
+}
 
 // Called once the app is ready (some of these need it).
 export function startLogging(): void {
@@ -217,9 +283,8 @@ export function startLogging(): void {
   for (const ev of ['suspend', 'resume', 'lock-screen', 'unlock-screen', 'shutdown'] as const) {
     powerMonitor.on(ev as 'suspend', () => log('info', `[power] ${ev}`))
   }
-  // A baseline shortly after launch, then hourly.
-  setTimeout(logHealth, 5 * 60_000)
-  setInterval(logHealth, 60 * 60_000)
+  // Sampled every minute; a line 5 minutes after launch (a baseline), then every 15 minutes.
+  setInterval(tick, SAMPLE_MS)
 }
 
 // Help → Report a Problem: marks the moment in the log, and returns the last `hours` of it (from

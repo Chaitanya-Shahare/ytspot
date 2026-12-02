@@ -187,8 +187,12 @@ async function move(): Promise<void> {
 // off screen; that frees them. Not while the video is showing: it draws anyway.
 const parked = () => !!view && !!host && !host.isDestroyed() && !view.webContents.isDestroyed() && !shown && !moving && !target
 let drawnFor = ''
+let draws = 0
+// How many times so far: logged with each health line, so the log shows the fix keeps running.
+export const hiddenDraws = (): number => draws
 function drawHidden(): void {
   if (!parked()) return
+  draws++
   view!.setVisible(true)
   host!.showInactive()
   setTimeout(() => {
