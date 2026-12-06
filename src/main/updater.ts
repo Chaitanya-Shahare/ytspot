@@ -22,6 +22,11 @@ const MANIFEST = 'ytspot-update.json'
 const DAY = 24 * 60 * 60 * 1000
 const run = promisify(execFile)
 
+// The system rm, not fs.rm: inside Electron, Node's fs treats an .asar file as a folder, so fs.rm
+// can't delete an unpacked ytspot.app (its Contents/Resources/app.asar) and fails with ENOTEMPTY.
+// A copy left behind by an earlier attempt then blocked every later update.
+const remove = (path: string) => run('rm', ['-rf', path])
+
 interface Release {
   version: string
   notes: string
@@ -146,7 +151,7 @@ async function download(r: Release, quiet = false): Promise<void> {
   let out: ReturnType<typeof createWriteStream> | undefined
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
-    await rm(dir, { recursive: true, force: true })
+    await remove(dir)
     await mkdir(dir, { recursive: true })
     const res = await net.fetch(r.zip!)
     if (!res.ok || !res.body) throw new Error(`GitHub answered ${res.status}.`)
@@ -187,7 +192,7 @@ async function download(r: Release, quiet = false): Promise<void> {
     // A download cut off midway still has the file and the connection open.
     out?.destroy()
     reader?.cancel().catch(() => {})
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
+    await remove(dir).catch(() => {})
     set({ status: 'error', message: `Couldn’t download ytspot ${r.version}. ${(e as Error).message}` })
     if (!quiet) await promptUpdate()
   }
