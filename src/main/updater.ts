@@ -144,7 +144,7 @@ export function setAutoUpdate(on: boolean): void {
 }
 
 // `quiet` (an automatic update) skips the dialogs; Settings shows how it went.
-async function download(r: Release, quiet = false): Promise<void> {
+async function download(r: Release, quiet = false, retried = false): Promise<void> {
   const dir = join(app.getPath('temp'), 'ytspot-update')
   const zip = join(dir, ASSET)
   set({ status: 'downloading', version: r.version, percent: 0 })
@@ -181,7 +181,11 @@ async function download(r: Release, quiet = false): Promise<void> {
     const fresh = join(dir, name)
     const { stdout } = await run('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(fresh, 'Contents/Info.plist')])
     if (stdout.trim() !== r.version) throw new Error(`The download is version ${stdout.trim()}, not ${r.version}.`)
-    await run('codesign', ['--verify', '--deep', fresh])
+    // The signature check failed once with no detail kept, so its own message goes in the error
+    // and the log, and a second try follows: a half-unpacked bundle is the likely cause.
+    await run('codesign', ['--verify', '--deep', fresh]).catch((e: { stderr?: string; message: string }) => {
+      throw new Error(`The new copy's signature didn't check out. ${(e.stderr || e.message).trim()}`)
+    })
     // What Homebrew does on install: without it macOS would block the new copy on first launch.
     await run('xattr', ['-dr', 'com.apple.quarantine', fresh]).catch(() => {})
     staged = fresh
@@ -193,6 +197,8 @@ async function download(r: Release, quiet = false): Promise<void> {
     out?.destroy()
     reader?.cancel().catch(() => {})
     await remove(dir).catch(() => {})
+    console.warn(`[update] download of ${r.version} failed: ${(e as Error).message}`)
+    if (!retried && (e as Error).message.includes('signature')) return download(r, quiet, true)
     set({ status: 'error', message: `Couldn’t download ytspot ${r.version}. ${(e as Error).message}` })
     if (!quiet) await promptUpdate()
   }
