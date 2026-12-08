@@ -283,6 +283,11 @@ export function startLogging(): void {
   for (const ev of ['suspend', 'resume', 'lock-screen', 'unlock-screen', 'shutdown'] as const) {
     powerMonitor.on(ev as 'suspend', () => log('info', `[power] ${ev}`))
   }
+  // GPU memory was seen to stay higher after a wake (about 185 MB instead of 107). One more
+  // reading 30 s after waking shows whether it settles or keeps growing.
+  powerMonitor.on('resume', () => {
+    setTimeout(() => void sample().then((x) => log('info', `[power] 30 s after wake: ${mb(x.total)} MB (${Object.entries(x.byType).map(([t, kb]) => `${t}=${mb(kb)}`).join(' ')})`)).catch(() => {}), 30_000)
+  })
   // Sampled every minute; a line 5 minutes after launch (a baseline), then every 15 minutes.
   setInterval(tick, SAMPLE_MS)
 }
