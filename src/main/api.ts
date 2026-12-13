@@ -147,7 +147,9 @@ function toTrack(n: any): Track | null {
 function toCard(n: any): Card | null {
   if (n.type === 'MusicTwoRowItem') {
     const kind = kindOf(n.item_type)
-    const id = n.id ?? findKey(n.endpoint, 'videoId') ?? findKey(n.endpoint, 'browseId')
+    // Podcast episode cards link to the episode's page ("MPED" + its video id), and youtubei.js
+    // calls them videos. Played as is, that id does nothing and liking it fails: use the video id.
+    const id = (n.id ?? findKey(n.endpoint, 'videoId') ?? findKey(n.endpoint, 'browseId'))?.replace(/^MPED(?=[\w-]{11}$)/, '')
     if (!id) return null
     const song = kind === 'song' || kind === 'video'
     const sub = text(n.subtitle)
