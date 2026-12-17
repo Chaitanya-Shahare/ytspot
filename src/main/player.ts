@@ -45,8 +45,8 @@ const VIDEO_CSS = `
 export function createPlayerWindow(): BaseWindow {
   shuffleMode = savedShuffle()
   repeatMode = savedRepeat()
-  // Shown only for a moment now and then (see drawHidden): see-through, off screen, never focused
-  // or listed anywhere.
+  // Never shown (see drawHidden for why): see-through, off screen, never focused or listed anywhere,
+  // in case anything ever does show it.
   host = new BaseWindow({
     show: false, frame: false, hasShadow: false, focusable: false, skipTaskbar: true, hiddenInMissionControl: true,
     x: -10_000, y: -10_000, width: HIDDEN_BOUNDS.width, height: HIDDEN_BOUNDS.height
@@ -183,8 +183,10 @@ async function move(): Promise<void> {
 // A page nobody can see never draws, and YouTube Music only lets go of the previous song's queue
 // rows once a frame is drawn. Parked out of sight, every song change kept a copy of the queue
 // (~6,000 DOM nodes, 5-10 MB), which grew to over 1 GB in a week of listening. So shortly after
-// each song change, the parked page is drawn for a moment in its window, which is see-through and
-// off screen; that frees them. Not while the video is showing: it draws anyway.
+// each song change, the parked page is made to draw a frame by capturing it, which frees them. Its
+// window stays hidden: showing it, even see-through and off screen, made window managers
+// such as AeroSpace treat it as a new ytspot window and jump to ytspot's workspace on every song
+// change. Not while the video is showing: it draws anyway.
 const parked = () => !!view && !!host && !host.isDestroyed() && !view.webContents.isDestroyed() && !shown && !moving && !target
 let drawnFor = ''
 let draws = 0
@@ -194,12 +196,11 @@ function drawHidden(): void {
   if (!parked()) return
   draws++
   view!.setVisible(true)
-  host!.showInactive()
-  setTimeout(() => {
-    if (!host || host.isDestroyed()) return
-    host.hide()
-    if (parked()) view!.setVisible(false)
-  }, 1500)
+  // Not stayHidden: a capture that tells the page it's still hidden doesn't make YTM let go.
+  view!.webContents
+    .capturePage()
+    .catch((e) => console.warn('[player] hidden redraw failed:', e))
+    .finally(() => parked() && view!.setVisible(false))
 }
 
 // Put the video back out of sight (at once: the window is closing or its page reloading).
