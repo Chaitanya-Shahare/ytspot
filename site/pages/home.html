@@ -1,0 +1,117 @@
+<section class="hero song">
+  <div class="wrap top">
+    <h1><span>Your YouTube Music.</span> <span>Your Spotify habits.</span> <span>One free Mac app.</span></h1>
+    <div class="pitch">
+      <p>ytspot plays your YouTube Music library in a window that works the way Spotify does: the same layout, the same shortcuts, and no ads.</p>
+      {{get}}
+      <p class="fine">For Apple silicon Macs. No account needed to try it.</p>
+    </div>
+  </div>
+  <figure class="wrap player" id="player" aria-label="A recording of ytspot">
+    <div class="window"><video id="film" width="1600" height="1000" muted loop playsinline preload="none" poster="{{base}}assets/demo.webp" aria-label="ytspot playing three songs. The lyrics follow each song, the line being sung is lit, and the colour behind them changes with the cover."><source src="{{base}}assets/demo.mp4" type="video/mp4"></video></div>
+    <figcaption>
+      <button type="button" id="play" class="round" aria-label="Pause the recording"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path class="i-pause" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/><path class="i-play" d="M5.5 2.6v14.8L17.5 10z"/></svg></button>
+      <div class="songs" role="group" aria-label="Songs in the recording">
+        <button type="button" data-song="0" aria-pressed="true">House of the Rising Sun</button>
+        <button type="button" data-song="1" aria-pressed="false">The Wellerman</button>
+        <button type="button" data-song="2" aria-pressed="false">Loch Lomond</button>
+      </div>
+      <p class="keys-hint">Press <kbd>J</kbd> for the next song and <kbd>K</kbd> for the last one, as in the app.</p>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="plain keys" aria-labelledby="keys-title">
+  <div class="wrap two">
+    <div class="say">
+      <h2 id="keys-title">Your hands already know it</h2>
+      <p>Spotify’s shortcuts work from the first minute. So do YouTube Music’s single letters, if you’d rather leave ⌘ alone. Both are on together, and you can change any of them in Settings.</p>
+      <p class="try">Press a letter from the list. It lights up here.</p>
+    </div>
+    <table>
+      <thead><tr><th scope="col">Action</th><th scope="col">Spotify style</th><th scope="col">YouTube Music style</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Next song</th><td><kbd>⌘</kbd><kbd>→</kbd></td><td><kbd data-key="j">J</kbd></td></tr>
+        <tr><th scope="row">Previous song</th><td><kbd>⌘</kbd><kbd>←</kbd></td><td><kbd data-key="k">K</kbd></td></tr>
+        <tr><th scope="row">Forward 10 seconds</th><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>→</kbd></td><td><kbd data-key="l">L</kbd></td></tr>
+        <tr><th scope="row">Shuffle</th><td><kbd>⌘</kbd><kbd>S</kbd></td><td><kbd data-key="s">S</kbd></td></tr>
+        <tr><th scope="row">Queue</th><td><kbd>⌥</kbd><kbd>⇧</kbd><kbd>Q</kbd></td><td><kbd data-key="q">Q</kbd></td></tr>
+        <tr><th scope="row">Search</th><td><kbd>⌘</kbd><kbd>K</kbd></td><td><kbd>/</kbd></td></tr>
+        <tr><th scope="row">Home</th><td><kbd>⌥</kbd><kbd>⇧</kbd><kbd>H</kbd></td><td><kbd data-key="g">G</kbd><span class="then">then</span><kbd data-key="h">H</kbd></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="song verse" aria-labelledby="verse-title">
+  <h2 id="verse-title" class="sr">What ytspot does</h2>
+  <ul class="wrap" id="verse">
+    <li><h3>The ads are gone.</h3><p>With or without YouTube Music Premium. If one slips through, ytspot mutes it and fast-forwards.</p></li>
+    <li><h3>The lyrics keep up.</h3><p>The line being sung lights up, like these do. Click any line to jump to it.</p></li>
+    <li><h3>The Wi-Fi can go.</h3><p>Download a song, an album or a whole playlist and it plays offline, artwork and lyrics included.</p></li>
+    <li><h3>The shuffle has ideas.</h3><p>Smart Shuffle slips in a recommendation after every three songs and marks it ✦ in the queue.</p></li>
+    <li><h3>The window can close.</h3><p>The music plays on. Run it from the menu bar, Control Center or your media keys.</p></li>
+  </ul>
+</section>
+
+<section class="plain chords" aria-labelledby="chords-title">
+  <div class="wrap">
+    <div class="split">
+      <h2 id="chords-title">Got a guitar nearby?</h2>
+      <p>Turn on Chords and ytspot listens to the song and works out its chords in a few seconds. Follow them over the lyrics or as a full chord sheet, for guitar, ukulele or piano. Transpose to a key you can sing, and loop the hard part until it isn’t. It’s experimental, so expect a wrong chord now and then.</p>
+    </div>
+    <picture class="window"><source media="(max-width: 700px)" srcset="{{base}}assets/chords-phone.webp" width="1080" height="785"><img src="{{base}}assets/chords.webp" width="1680" height="1080" loading="lazy" decoding="async" alt="ytspot showing House of the Rising Sun with chord names above each word, a guitar diagram for the chord now and the next one, and the key and tempo."></picture>
+  </div>
+</section>
+
+<section class="plain import" aria-labelledby="import-title">
+  <div class="wrap">
+    <div class="split">
+      <h2 id="import-title">Bring your Spotify library</h2>
+      <p>Free, with no limits, and it usually takes a few minutes. The copying runs on your Mac, so your library never passes through a server of ours. There isn’t one.</p>
+    </div>
+    <ol class="steps">
+      <li><h3>Log in to Spotify</h3><p>It opens in its own window inside ytspot.</p></li>
+      <li><h3>Pick what comes along</h3><p>Liked Songs, playlists, saved albums and the artists you follow.</p></li>
+      <li><h3>Keep listening</h3><p>Songs land in YouTube Music as you play. If one has no match, ytspot lists it so you can choose.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="plain faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <h2 id="faq-title">Before you install</h2>
+    <dl>
+      <div><dt>What does it cost?</dt><dd>Nothing. ytspot is open source under the MIT licence, with no paid version. You don’t need YouTube Music Premium either, though Premium sound quality works if you have it.</dd></div>
+      <div><dt>What does it know about me?</dt><dd>You sign in on Google’s own page, and the session stays on your Mac. The app has no analytics and no server. It talks to YouTube Music, to LRCLIB for lyrics, to GitHub for updates, and to Spotify only while you import.</dd></div>
+      <div><dt>Will it run on my computer?</dt><dd>On a Mac with Apple silicon and macOS 13 or later, yes. There’s no version for Intel Macs, Windows, Linux or phones.</dd></div>
+      <div><dt>Is it official?</dt><dd>No. It’s one person’s project, and it uses an unofficial YouTube API that can change without notice, so something may break until an update fixes it. You use it at your own risk, under YouTube’s Terms of Service.</dd></div>
+      <div><dt>Will macOS complain?</dt><dd>If you download the zip, yes, because Apple hasn’t notarized the app. One command clears it, and it’s in the steps below. Homebrew does that for you.</dd></div>
+      <div><dt>Any trouble signing in?</dt><dd>Passkeys don’t work, so choose “Try another way” and use your password. Google may still refuse some accounts. You can search and play as a guest, but your library needs a sign-in.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="song install" id="install" aria-labelledby="install-title">
+  <div class="wrap">
+    <h2 id="install-title">Put something on.</h2>
+    <div class="send"><p>ytspot runs on a Mac. Send yourself this page and open it there.</p><button type="button" class="get" data-send data-track="send_to_mac">Send to my Mac</button></div>
+    <div class="ways">
+      <div>
+        <h3>With Homebrew</h3>
+        <p>Paste this into Terminal, then open ytspot.</p>
+        <div class="cmd"><code id="brew">brew install --cask chaitanya-shahare/formulae/ytspot</code><button type="button" data-copy="brew" data-track="brew_copy">Copy</button></div>
+      </div>
+      <div id="zip">
+        <h3>Or download it</h3>
+        <ol>
+          <li><a data-track="download_click" href="{{zip}}">Download the zip</a>, open it, and move ytspot to Applications.</li>
+          <li>Paste this into Terminal once, so macOS lets it open:
+            <div class="cmd"><code id="xattr">xattr -dr com.apple.quarantine /Applications/ytspot.app</code><button type="button" data-copy="xattr" data-track="command_copy">Copy</button></div></li>
+          <li>Open ytspot and play something.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="sr" role="status" id="said"></p>
+  </div>
+</section>
